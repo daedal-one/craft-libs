@@ -599,9 +599,9 @@ impl CanvasTool for HandTool {
 
 /// The Zoom tool: a click steps the ladder about the clicked point (Alt: out; Zoom Clicked Point to Center centres
 /// it), a press held still zooms continuously ([`HoldZoom`], Animated Zoom only), a drag scrubs or draws a zoom
-/// rectangle ([`ZoomDrag`], Scrubby Zoom), which Space moves while held. Space held since the press (Cmd+Space lends
-/// the tool) sizes the rectangle until it is let go. The cursor is the magnifier, with a minus while the tool zooms out. At a
-/// zoom limit the view stays put. The tool reads the document's size from
+/// rectangle ([`ZoomDrag`], Scrubby Zoom; Shift at the release snaps a scrub to the nearest rung), which Space moves
+/// while held. Space held since the press (Cmd+Space lends the tool) sizes the rectangle until it is let go. The cursor
+/// is the magnifier, with a minus while the tool zooms out. At a zoom limit the view stays put. The tool reads the document's size from
 /// the canvas's [`CanvasSpace`](super::CanvasSpace) (the size given to [`Canvas::document`](super::Canvas::document));
 /// on a canvas given no document it does nothing.
 #[derive(Clone, Debug)]
@@ -743,10 +743,28 @@ fn click_step(
     }
     let limit = if out { minimum } else { maximum };
     let at_limit = (if out { current <= limit } else { current >= limit }) || (current / limit - 1.0).abs() <= 1e-9;
-    if at_limit {
+    // The host may store its zoom in f32, so a view read back at the floor can be rounded to either side.
+    let steps_up_from_minimum = out && options.zoom_out_click_toggles_minimum && (current / minimum - 1.0).abs() <= f64::from(f32::EPSILON);
+    if at_limit && !steps_up_from_minimum {
         return Some(ZoomClick::AtLimit);
     }
-    let next = scheme.step(current, if out { -1 } else { 1 }, size);
+    let next = if steps_up_from_minimum {
+        // The first rung above the minimum, also one closer to it than the ladder's 0.1 % rung tolerance.
+        let next = scheme
+            .rungs
+            .iter()
+            .map(|rung| rung * scheme.hundred)
+            .find(|rung| *rung > minimum * (1.0 + 1e-9))
+            .map_or(maximum, |rung| rung.min(maximum));
+        if next <= minimum {
+            return Some(ZoomClick::AtLimit);
+        }
+        next
+    } else {
+        let next = scheme.step(current, if out { -1 } else { 1 }, size);
+        // Below the lowest rung there is no stop to step out to, so the toggle goes back to the minimum itself.
+        if out && options.zoom_out_click_toggles_minimum && next >= current { minimum } else { next }
+    };
     if !next.is_finite() || next <= 0.0 {
         return None;
     }
@@ -836,6 +854,10 @@ impl CanvasTool for ZoomTool {
         let mut view = space.view;
         let mut drag = drag;
         drag.drag(&mut view, pointer.pos, size, ppp, &scheme);
+        // Shift at the release puts a scrub on the nearest rung.
+        if pointer.mods.shift {
+            drag.snap(&mut view, size, ppp, &scheme);
+        }
         drag.release(&mut view, out, size, ppp, cx.slop, &scheme);
         cx.set_view(view);
     }

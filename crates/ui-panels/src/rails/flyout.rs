@@ -25,6 +25,8 @@ pub(crate) mod stories;
 
 /// The face over the whole button.
 const FACE: PartKey = PartKey::new("face");
+/// Tool slots reveal their flyout after 150 ms; other popup holds keep the shared default.
+const TOOL_HOLD: f64 = 0.15;
 /// The corner mark: a press on it opens the flyout at once, and releasing over a row picks it.
 const MARK: PartKey = PartKey::new("mark");
 /// The tear-off bar's one part, over the whole bar.
@@ -155,6 +157,10 @@ pub struct FlyoutButton<'a, T: Value + 'static> {
     /// drag away, a right click or the Menu key.
     #[prop(into)]
     click: Option<CommandRef>,
+    /// A primary pointer click with only Shift fires this command instead of `click`. Keyboard and accessibility
+    /// activation keep `click`; hold, drag-away, context and Alt behavior are unchanged. Has no effect without `click`.
+    #[prop(into)]
+    shift_click: Option<CommandRef>,
     /// A tear-off bar along the flyout's end edge: a drag past slop, a click, or a hold-release over it closes the flyout
     /// and reports the pointer.
     #[prop(flag)]
@@ -208,6 +214,7 @@ impl<'a, T: Value + 'static> FlyoutButton<'a, T> {
             opens: Side::End,
             edit: None,
             click: None,
+            shift_click: None,
             tear_off: false,
             tips: None,
             lead_row: None,
@@ -380,7 +387,7 @@ impl<T: Value + 'static> Component for FlyoutButton<'_, T> {
         let mut open = false;
         if self.has_flyout() {
             let menu = cx.popup("menu");
-            menu.trigger(Trigger::Hold, cx);
+            menu.trigger_hold(TOOL_HOLD, cx);
             menu.trigger(Trigger::Context, cx);
             let away = match cx.press().phase {
                 PressPhase::DragStart { start, pos, .. } | PressPhase::Drag { start, pos, .. } => {
@@ -424,7 +431,9 @@ impl<T: Value + 'static> Component for FlyoutButton<'_, T> {
             }
         } else if activated && enabled && !(held && (!self.hold_selects || self.click.is_some())) {
             if let Some(click) = &self.click {
-                cx.fire(click.clone(), FireSource::Pointer);
+                let shift = cx.activation().is_some_and(|activation| !activation.by_key && activation.mods == craft_keymap::Mods::SHIFT);
+                let command = if shift { self.shift_click.as_ref().unwrap_or(click) } else { click };
+                cx.fire(command.clone(), FireSource::Pointer);
             } else {
                 let tool = &self.tools[shown_at];
                 cx.fire(tool.command.clone(), FireSource::Pointer);
@@ -527,8 +536,9 @@ impl<T: Value + 'static> Component for FlyoutButton<'_, T> {
             popup.close(cx);
         } else if released.is_some_and(|pos| !flyout.contains(pos) && !cx.rect.contains(pos)) {
             // The press that opened the flyout, released away from it and from the button, closes it and picks
-            // nothing, as the reference application's flyouts do (photocraft#17831).
-            popup.close(cx);
+            // nothing, as the reference application's flyouts do (photocraft#17831). With the pointer away from the
+            // rail, nothing else runs its view again to show the flyout closed.
+            popup.close_and_refresh(cx);
         }
     }
 

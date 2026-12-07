@@ -443,6 +443,14 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
         self
     }
 
+    /// Zoom typing that holds a zero or negative entry to the range's low end, as any other entry outside it, instead
+    /// of rejecting it.
+    #[must_use]
+    pub(super) fn zero_and_negative_clamp(mut self) -> Self {
+        self.positive_only = false;
+        self
+    }
+
     /// Keeps the entire zoom percentage together in an unframed well in the status bar.
     #[must_use]
     pub(super) fn status_zoom(mut self) -> Self {
@@ -1189,7 +1197,9 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
     /// (only a typed commit carries a note, so steps, the wheel and a scrub never report out of range) and whether
     /// the text was cut.
     fn finish(self, cx: Cx<'_, Self>) -> NumberOutput<V> {
-        let committed = cx.text(&text_part::<V>()).and_then(|outcome| outcome.committed);
+        let text = cx.text(&text_part::<V>());
+        let rejected = text.is_some_and(|outcome| outcome.rejected);
+        let committed = text.and_then(|outcome| outcome.committed);
         let out_of_range = committed.and_then(|note| note.held).map(|typed| self.range_alert(typed, self.shown_number(cx.value())));
         NumberOutput {
             edit: cx.edit_response(),
@@ -1197,6 +1207,7 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
             typed_unit: committed.and_then(|note| note.unit).and_then(UnitKind::from_tag),
             out_of_range,
             cut: committed.is_some_and(|note| note.cut),
+            rejected,
             link: cx.link_activated(),
         }
     }
