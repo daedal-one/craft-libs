@@ -4,6 +4,25 @@ All crates share the workspace version. See [the versioning policy](docs/version
 
 ## Unreleased
 
+### craft-win32: displays and their colour profiles
+
+- `display::displays()` lists the displays attached to the desktop, the primary one first, with their device name,
+  name (the monitor's, or the display adapter's when Windows lists no monitor or names it blank), frame in physical
+  pixels and ICC profile file: the one Windows Color System associates with the monitor (in the current user's scope
+  first when the monitor uses per-user profiles, then system-wide), else the one GDI colour-manages the display with.
+  A failed Windows Color System lookup is reported in `profile_error` instead of falling back to another profile. A
+  display whose monitor Windows doesn't list gets the GDI profile without a lookup, even if the monitor has an
+  association. A display that has no association and no profile from GDI has `profile: None` and no
+  `profile_error`. It runs in the process, so apps no longer need a script host to read the monitor profile
+  (storytold/photocraft#20947).
+
+### craft-prproj (new)
+
+- `read` turns a Premiere project (`.prproj`, gzip or plain XML) into an app-free `Document`: bins and project items,
+  sequences, tracks, clips with exact ticks, links, transitions, markers, captions, and Motion, intrinsic audio and
+  Lumetri scalar controls as stored. Bounded against hostile input. Moved from FilmCraft (storytold/filmcraft#4504,
+  building on storytold/filmcraft#2312) with its history; FilmCraft's own mapping stays in FilmCraft.
+
 ### craft-ui-panels: one unsaved-changes dialog
 
 - `UnsavedChangesDialog` asks the same everywhere: Save, Don't Save and Cancel (never Yes or No) under "Unsaved
@@ -39,11 +58,32 @@ All crates share the workspace version. See [the versioning policy](docs/version
   `InstallSpec::windowless_root` run eframe's windowless root: it is never shown, every document window is a child,
   and the app ends with its last document window. See `docs/craft-framework.md` 2.2.
 
-### egui pin
+### Transparent popup windows
 
-- Repinned egui at `079906a4e03f06680c1e971808416a25827c6685`, the head of egui's `next` branch and the current
-  `craft::egui_fork::REV`, which brings storytold/egui#94 and #35. Apps that patch egui set `rev` to that full
+- Repinned egui at `430deab94d2b6c1826783bfbe4556eda9a36eb0b`, which brings storytold/egui#97, #75 and #49 on top
+  of #94 and #35. Each window's surface now takes its own builder's transparency. A later pin replaces this revision;
+  apps that patch egui set `rev` to the revision under "egui window surfaces".
+- `WindowSpec::transparent` and its builder set whether a window is transparent where its content draws nothing.
+  `WindowSpec::popup` sets it, so a popup's rounded corners show the windows behind it. On X11 without a compositing
+  window manager the corners stay opaque.
+
+### egui window surfaces
+
+- Repinned egui at `6efc317490d9aaac118cd7a2bc9471b0a2eca96d`, the head of egui's `next` branch and the current
+  `craft::egui_fork::REV`, which brings storytold/egui#76, #99 and #100. `ViewportCommand::Transparent` now changes
+  the transparency of the window's surface, and a document window that is recreated gets a surface at its restored
+  size. Closing a window after the GPU device was lost no longer panics on a device that egui creates. A direct
+  `wgpu::Device::set_device_lost_callback` call, `DeviceHealth::watch` included, replaces egui's callback and turns
+  this fix off; an app registers its own callback with `RenderState::set_device_lost_callback` instead. An app that
+  also keeps a `DeviceHealth` for the device calls `DeviceHealth::record_device_loss` with the loss detail from that
+  callback, so `DeviceHealth::device_status` still reports the loss. Apps that patch egui set `rev` to that full
   revision.
+
+### Windows tool windows
+
+- Tool windows without a taskbar entry ask for the Windows tool-window style, using the tool-window hints that
+  storytold/egui#49 adds (in the egui pin above). `craft::egui_fork::{WINIT_GIT, WINIT_REV}` name the winit revision
+  that egui-winit needs, and `check_lockfile` checks winit too.
 
 ### craft-platform file watching
 
