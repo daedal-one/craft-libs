@@ -247,8 +247,9 @@ pub struct Canvas<'a> {
     /// while typing. The editor keeps its text editing chords. Ignored without [`editor`](Self::editor).
     #[prop]
     editor_command_keys: bool,
-    /// While the canvas has the keyboard (without an editor part) it keeps Tab, as a node graph's `keeps_tab` does:
-    /// the app's Tab binding in a scope around the canvas (a node search) runs instead of the focus moving on.
+    /// While the canvas has the keyboard it keeps Tab, as a node graph's `keeps_tab` does: the app's Tab binding in a
+    /// scope around the canvas (a node search) runs instead of the focus moving on. With an editor part, Tab reaches the
+    /// part as editor input (a word processor's tab).
     #[prop]
     keeps_tab: bool,
     /// The colour the canvas lies on, in place of the theme's `surface.canvas`: a graph editor's own ground, which
@@ -1215,8 +1216,8 @@ impl ToolPass {
     ///
     /// A command a key fired comes between the inputs typed before and after its chord, so a shortcut that closes
     /// the window or switches the active document stops later same-frame typing from reaching the editor. Key-fired
-    /// app commands taken here are marked delivered and omitted from the next `FrameOutput::fired`; `QuitCommand` and
-    /// non-key commands remain in `FrameOutput::fired`. Because this drains all matching key-fired app commands into
+    /// app commands taken here are marked delivered and omitted from the next `FrameOutput::fired`; `QuitCommand`,
+    /// `ToolWindowCommand` and non-key commands remain in `FrameOutput::fired` and never appear in this stream. Because this drains all matching key-fired app commands into
     /// the returned vector, a caller that stops iterating early must either handle or accept dropping any later
     /// `EditorStep::Command` items in the stream.
     ///
@@ -1305,6 +1306,7 @@ impl Component for Canvas<'_> {
         let keys = match self.editor {
             Some(_) => {
                 let keys = KeyUse::of(Input::Editor).with_chrome_key(true).with_moves().with_inactive(self.inactive_edits);
+                let keys = if self.keeps_tab { keys.with_keep(KeepKeys::Tab) } else { keys };
                 if self.editor_command_keys { keys.with_command_keys() } else { keys }
             }
             None => {

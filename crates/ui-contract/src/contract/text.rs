@@ -191,6 +191,8 @@ pub(crate) struct TextPart {
     pub options: TextOptions,
     caret: Caret,
     filter: Box<dyn Fn(char) -> bool>,
+    /// Whether a typed key reaches the text (`Codec::takes_key`), for `TextOptions::refuse_keys`.
+    takes_key: Box<dyn Fn(char) -> bool>,
 }
 
 /// The shown copy of a component's value, type-erased.
@@ -292,7 +294,7 @@ fn resolver<K: Codec + Clone + 'static>(codec: K, options: &TextOptions, rect: R
             }
         }
         let draft_text = run.draft.clone().unwrap_or_default();
-        let (mut submitted, mut escaped) = (false, false);
+        let (mut submitted, mut escaped, mut rejected) = (false, false, false);
         let mut committed_note = None;
         let submit_mods = std::mem::take(&mut state.submit_mods);
         let end = match state.end.take() {
@@ -344,7 +346,7 @@ fn resolver<K: Codec + Clone + 'static>(codec: K, options: &TextOptions, rect: R
                     events.push(TextEvent::Commit(committed));
                     submitted = end == End::Submit;
                 }
-                (Ended::Rejected, _) => {}
+                (Ended::Rejected, _) => rejected = true,
                 (Ended::Idle, _) => submitted = end == End::Submit,
                 _ => {}
             },
@@ -370,6 +372,7 @@ fn resolver<K: Codec + Clone + 'static>(codec: K, options: &TextOptions, rect: R
         outcome.draft = run.draft.clone();
         outcome.invalid = state.invalid;
         outcome.committed = committed_note;
+        outcome.rejected = rejected;
         let submit_mods = if submitted { submit_mods } else { Mods::NONE };
         Resolved { events, outcome, end: RunEnd { submitted, submit_mods, escaped, rewritten, refused } }
     })
@@ -393,6 +396,7 @@ impl<C: Component> PartsCx<'_, C> {
         let shown = if options.mixed { String::new() } else { codec.format(value) };
         let reads = codec.clone();
         let filters = codec.clone();
+        let keys = codec.clone();
         let declared = TextOptions { whole_paste: Some(Arc::new(move |pasted: &str| reads.whole_paste(pasted))), ..options.clone() };
         let resolve = Box::new(resolver(codec.clone(), &declared, rect, value.clone()));
         self.text.decl = Some(TextDecl {
@@ -403,6 +407,7 @@ impl<C: Component> PartsCx<'_, C> {
                 shown,
                 options: declared,
                 filter: Box::new(move |c| filters.filter(c)),
+                takes_key: Box::new(move |c| keys.takes_key(c)),
             },
             resolve: Some(resolve),
             values: ValueOps::of::<K::Value>(),
@@ -866,6 +871,7 @@ fn prepare(core: &mut CxCore<'_>, ui: &mut Ui, decl: &TextPart, state: &mut Text
             rect: decl.rect,
             shown: &decl.shown,
             options: &decl.options,
+            takes_key: &*decl.takes_key,
             keys,
             read_only,
             enabled,
