@@ -108,7 +108,17 @@ pub(crate) fn set_text_color_transfer(ctx: &Context, mode: Mode) {
     if light != transfer || dark != transfer {
         ctx.all_styles_mut(|style| {
             style.visuals.text_options.color_transfer_function = transfer;
+            style.visuals.text_options.hinting_target = egui::epaint::text::HintingTarget::cosmic();
+            style.spacing.scroll = egui::style::ScrollStyle::cosmic();
         });
+    } else {
+        let cosmic_hinting = egui::epaint::text::HintingTarget::cosmic();
+        if ctx.style_of(Theme::Dark).visuals.text_options.hinting_target != cosmic_hinting {
+            ctx.all_styles_mut(|style| {
+                style.visuals.text_options.hinting_target = cosmic_hinting;
+                style.spacing.scroll = egui::style::ScrollStyle::cosmic();
+            });
+        }
     }
     memory::put(ctx, id, TextCurves { light: own_light, dark: own_dark, written: transfer });
 }

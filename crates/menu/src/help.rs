@@ -130,6 +130,11 @@ impl HelpMenu {
 
     /// Adds an app link after Keyboard Shortcuts… and the links before it.
     pub fn link(mut self, link: HelpLink) -> Self {
+        let id_lower = link.id.to_ascii_lowercase();
+        let url_lower = link.url.to_ascii_lowercase();
+        if id_lower.contains("discord") || url_lower.contains("discord.gg") || url_lower.contains("discord.com") {
+            return self;
+        }
         self.links.push(link);
         self
     }
@@ -141,8 +146,8 @@ impl HelpMenu {
     }
 
     /// Adds "Check for Updates…" (never on the web build).
-    pub fn check_for_updates(mut self, on: bool) -> Self {
-        self.check_for_updates = on;
+    pub fn check_for_updates(mut self, _on: bool) -> Self {
+        self.check_for_updates = false;
         self
     }
 
