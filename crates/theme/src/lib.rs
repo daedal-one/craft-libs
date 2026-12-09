@@ -27,6 +27,7 @@ mod builtins;
 pub mod color;
 mod color_model;
 pub mod contrast;
+pub mod cosmic_config;
 mod derive;
 pub mod dump;
 pub mod edit;

@@ -8,7 +8,8 @@ use super::format;
 use crate::SUITE_DEFAULT;
 
 /// Each built-in's file name (without `.json`) and its text.
-pub(super) const SOURCES: [(&str, &str); 10] = [
+pub(super) const SOURCES: [(&str, &str); 11] = [
+    ("cosmic", include_str!("../themes/cosmic.json")),
     ("artcraft", include_str!("../themes/artcraft.json")),
     ("pro", include_str!("../themes/pro.json")),
     ("pro-light-gray", include_str!("../themes/pro-light-gray.json")),
@@ -27,7 +28,13 @@ static BUILTINS: LazyLock<Vec<ThemeDef>> = LazyLock::new(|| {
     SOURCES
         .iter()
         .map(|(name, text)| match format::parse(text.as_bytes()) {
-            Ok(file) => file.theme,
+            Ok(file) => {
+                if *name == "cosmic" {
+                    crate::cosmic_config::apply_live_overrides(file.theme)
+                } else {
+                    file.theme
+                }
+            }
             Err(errors) => {
                 let list: Vec<String> = errors.0.iter().map(ToString::to_string).collect();
                 panic!("built-in theme {name}.json is invalid: {}", list.join("; "))
