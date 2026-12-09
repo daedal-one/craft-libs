@@ -327,7 +327,7 @@ impl Updater {
             requested: false,
             started: false,
             outcome_read: false,
-            checks_enabled: true,
+            checks_enabled: false,
             check: None,
             check_state: Arc::new(AtomicU8::new(CHECK_WAITING)),
             before_ask: None,

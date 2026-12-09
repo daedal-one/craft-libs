@@ -3,7 +3,7 @@ use std::{fmt, sync::Arc};
 /// The id of the theme that stands for each app's own palette.
 pub const APP_DEFAULT: &str = "craft.app-default";
 /// The suite's default theme: the id apps normally put in their [`crate::AppDefaults`].
-pub const SUITE_DEFAULT: &str = "craft.artcraft";
+pub const SUITE_DEFAULT: &str = "craft.cosmic";
 /// Ids with this prefix belong to the built-in themes and [`APP_DEFAULT`].
 pub const RESERVED_PREFIX: &str = "craft.";
 
