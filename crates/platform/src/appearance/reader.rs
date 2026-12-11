@@ -129,7 +129,8 @@ impl SystemReader {
     /// again when it moved. On the web the browser's queries raise it in no case. Read it before
     /// [`SystemReader::read`]: the watcher stores a value before it raises the generation.
     pub fn generation(&self) -> u64 {
-        self.watcher.as_ref().map_or(0, Watcher::generation) + self.reported.generation.load(Ordering::Acquire)
+        let cosmic = if self.watcher.is_some() { craft_theme::cosmic_config::cosmic_config_generation() } else { 0 };
+        self.watcher.as_ref().map_or(0, Watcher::generation) + self.reported.generation.load(Ordering::Acquire) + cosmic
     }
 
     /// GNOME's `button-layout` as the watcher last heard it; see [`Watcher::button_layout`].
@@ -176,8 +177,13 @@ impl SystemReader {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let watcher = self.watcher.as_ref();
+            let cosmic_theme = if watcher.is_some() {
+                craft_theme::cosmic_config::read_cosmic_is_dark().map(|dark| if dark { Theme::Dark } else { Theme::Light })
+            } else {
+                None
+            };
             Reading {
-                theme: watcher.and_then(Watcher::current).or(theme),
+                theme: cosmic_theme.or_else(|| watcher.and_then(Watcher::current)).or(theme),
                 contrast: watcher.and_then(Watcher::contrast).or(contrast),
                 reduced_motion: watcher.and_then(Watcher::reduced_motion).or(reduced_motion),
             }
