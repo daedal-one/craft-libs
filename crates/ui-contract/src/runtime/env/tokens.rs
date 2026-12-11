@@ -102,15 +102,24 @@ fn resolved(inputs: &TokenInputs) -> Arc<UiTokens> {
 }
 
 fn resolve_inputs(inputs: &TokenInputs) -> Arc<UiTokens> {
+    let effective_density = craft_theme::cosmic_config::read_cosmic_density().unwrap_or(inputs.density);
     let appearance =
-        Appearance { mode: inputs.mode, contrast: inputs.contrast, size: inputs.density, text_size: inputs.text_size, reduced_motion: false };
+        Appearance { mode: inputs.mode, contrast: inputs.contrast, size: effective_density, text_size: inputs.text_size, reduced_motion: false };
+    let live_cosmic = (inputs.theme_def.as_ref().is_some_and(|d| d.id.as_str() == "craft.cosmic")
+        || (inputs.theme_def.is_none() && (inputs.theme.as_str() == "craft.cosmic" || inputs.theme.as_str() == SUITE_DEFAULT)))
+        && craft_theme::cosmic_config::is_cosmic_available();
+    let live_holder = live_cosmic.then(craft_theme::cosmic_config::live_cosmic_theme);
     let themes = builtins();
-    let theme: &ThemeDef = match &inputs.theme_def {
-        Some(def) => def,
-        None => [inputs.theme.as_str(), SUITE_DEFAULT]
-            .into_iter()
-            .find_map(|id| themes.iter().find(|theme| theme.id.as_str() == id))
-            .unwrap_or(&themes[0]),
+    let theme: &ThemeDef = if let Some(live) = &live_holder {
+        live
+    } else {
+        match &inputs.theme_def {
+            Some(def) => def,
+            None => [inputs.theme.as_str(), SUITE_DEFAULT]
+                .into_iter()
+                .find_map(|id| themes.iter().find(|theme| theme.id.as_str() == id))
+                .unwrap_or(&themes[0]),
+        }
     };
     let accented = inputs.accent.map(|seeds| theme.with_accents(seeds));
     Arc::new(UiTokens::of_theme(accented.as_ref().unwrap_or(theme), appearance, inputs.app.as_ref(), &inputs.sizes))
@@ -130,6 +139,8 @@ pub(crate) struct TokenInputs {
     pub(super) text_size: TextSize,
     /// The app whose `[apps.<id>]` theme pins apply over the chosen theme.
     pub(super) app: Option<AppId>,
+    /// Live generation counter for COSMIC desktop config files on disk.
+    pub(super) cosmic_gen: u64,
 }
 
 impl TokenInputs {
@@ -145,6 +156,7 @@ impl TokenInputs {
             density: root.density,
             text_size: root.text_size,
             app,
+            cosmic_gen: craft_theme::cosmic_config::cosmic_config_generation(),
         }
     }
 
@@ -160,6 +172,7 @@ impl TokenInputs {
             && self.density == other.density
             && self.text_size == other.text_size
             && self.app == other.app
+            && self.cosmic_gen == other.cosmic_gen
     }
 
     fn same(&self, other: &TokenInputs) -> bool {
@@ -172,6 +185,7 @@ impl TokenInputs {
             && self.density == other.density
             && self.text_size == other.text_size
             && self.app == other.app
+            && self.cosmic_gen == other.cosmic_gen
     }
 }
 
