@@ -349,6 +349,7 @@ fn apply_radii_from_cosmic(theme: &mut ThemeDef) {
         knob: None,
         wells: None,
         grip: None,
+        locator: None,
     });
     let mut radius = shape.radius.unwrap_or(RadiusSet {
         sm: 4.0,
