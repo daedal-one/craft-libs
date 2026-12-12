@@ -122,3 +122,97 @@ pub(crate) fn set_text_color_transfer(ctx: &Context, mode: Mode) {
     }
     memory::put(ctx, id, TextCurves { light: own_light, dark: own_dark, written: transfer });
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct SyncedCosmicVisuals {
+    tokens_key: u64,
+    mode: Mode,
+}
+
+fn rgba_to_color32(c: craft_theme::Rgba) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(c.0[0], c.0[1], c.0[2], c.0[3])
+}
+
+/// Synchronizes egui's global [`egui::Visuals`] (fills, strokes, selection, text colors,
+/// corner radii, hinting, and scrollbars) from the active COSMIC [`UiTokens`] so raw `egui`
+/// widgets and legacy app panels match `craft-ui-contract` seamlessly.
+pub(crate) fn sync_cosmic_egui_visuals(ctx: &Context, tokens: &crate::style::UiTokens, mode: Mode) {
+    let id = memory::unique("craft-ui-contract cosmic egui visuals");
+    let current = SyncedCosmicVisuals { tokens_key: tokens.key(), mode };
+    if memory::peek_copy::<SyncedCosmicVisuals>(ctx, id) == Some(current) {
+        return;
+    }
+
+    let c = &tokens.color;
+    let r = &tokens.shape.radius;
+    let dark = mode == Mode::Dark;
+    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+
+    v.dark_mode = dark;
+    v.panel_fill = rgba_to_color32(c.surface.panel);
+    v.window_fill = rgba_to_color32(c.surface.raised);
+    v.extreme_bg_color = rgba_to_color32(c.surface.sunken);
+    v.faint_bg_color = rgba_to_color32(c.surface.background);
+    v.code_bg_color = rgba_to_color32(c.surface.sunken);
+    v.override_text_color = Some(rgba_to_color32(c.text.normal));
+    v.weak_text_color = Some(rgba_to_color32(c.text.muted));
+    v.hyperlink_color = rgba_to_color32(c.accent.text);
+    v.warn_fg_color = rgba_to_color32(c.status.warn.fg);
+    v.error_fg_color = rgba_to_color32(c.status.bad.fg);
+
+    v.selection.bg_fill = rgba_to_color32(c.accent.solid);
+    v.selection.stroke = egui::Stroke::new(1.0, rgba_to_color32(c.text.on_accent));
+
+    let border = rgba_to_color32(c.line.border);
+    let divider = rgba_to_color32(c.line.divider);
+    let control_edge = rgba_to_color32(c.line.control_edge);
+    let text_normal = rgba_to_color32(c.text.normal);
+    let text_muted = rgba_to_color32(c.text.muted);
+    let accent_solid = rgba_to_color32(c.accent.solid);
+    let control_cr = crate::style::UiTokens::corner(r.control);
+
+    v.window_stroke = egui::Stroke::new(1.0, border);
+    v.window_corner_radius = crate::style::UiTokens::corner(r.window);
+    v.menu_corner_radius = crate::style::UiTokens::corner(r.surface);
+
+    v.widgets.noninteractive.bg_fill = rgba_to_color32(c.surface.panel);
+    v.widgets.noninteractive.weak_bg_fill = rgba_to_color32(c.surface.panel);
+    v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, divider);
+    v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, text_muted);
+    v.widgets.noninteractive.corner_radius = control_cr;
+
+    v.widgets.inactive.bg_fill = rgba_to_color32(c.surface.control);
+    v.widgets.inactive.weak_bg_fill = rgba_to_color32(c.surface.control);
+    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, control_edge);
+    v.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, text_normal);
+    v.widgets.inactive.corner_radius = control_cr;
+
+    v.widgets.hovered.bg_fill = rgba_to_color32(c.state.hover);
+    v.widgets.hovered.weak_bg_fill = rgba_to_color32(c.state.hover);
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, accent_solid);
+    v.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, text_normal);
+    v.widgets.hovered.corner_radius = control_cr;
+
+    v.widgets.active.bg_fill = rgba_to_color32(c.state.pressed);
+    v.widgets.active.weak_bg_fill = rgba_to_color32(c.state.pressed);
+    v.widgets.active.bg_stroke = egui::Stroke::new(1.0, accent_solid);
+    v.widgets.active.fg_stroke = egui::Stroke::new(1.0, text_normal);
+    v.widgets.active.corner_radius = control_cr;
+
+    v.widgets.open.bg_fill = rgba_to_color32(c.surface.raised);
+    v.widgets.open.weak_bg_fill = rgba_to_color32(c.surface.raised);
+    v.widgets.open.bg_stroke = egui::Stroke::new(1.0, accent_solid);
+    v.widgets.open.fg_stroke = egui::Stroke::new(1.0, text_normal);
+    v.widgets.open.corner_radius = control_cr;
+
+    v.text_options.hinting_target = egui::epaint::text::HintingTarget::cosmic();
+
+    ctx.all_styles_mut(|style| {
+        let transfer = style.visuals.text_options.color_transfer_function;
+        let mut visuals = v.clone();
+        visuals.text_options.color_transfer_function = transfer;
+        style.visuals = visuals;
+        style.spacing.scroll = egui::style::ScrollStyle::cosmic();
+    });
+    memory::put(ctx, id, current);
+}
