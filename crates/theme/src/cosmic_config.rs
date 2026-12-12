@@ -47,10 +47,22 @@ fn read_cosmic_file(rel: &str) -> Option<String> {
 
 /// Returns whether a COSMIC desktop configuration directory exists on this system.
 pub fn is_cosmic_available() -> bool {
+    if std::env::var("CRAFT_FORCE_COSMIC").ok().is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")) {
+        return true;
+    }
     if std::env::var("XDG_CURRENT_DESKTOP").ok().is_some_and(|d| d.to_ascii_uppercase().contains("COSMIC")) {
         return true;
     }
     cosmic_config_dirs().iter().any(|d| d.join("com.system76.CosmicTheme.Mode").exists() || d.join("com.system76.CosmicTheme.Dark").exists())
+}
+
+/// Returns whether the unified COSMIC suite profile should normalize per-app theme,
+/// size, and style overrides across all ArtCraft applications.
+pub fn is_cosmic_unified() -> bool {
+    if std::env::var("CRAFT_UNIFIED_COSMIC").ok().is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("false")) {
+        return false;
+    }
+    is_cosmic_available()
 }
 
 /// Reads COSMIC's current dark/light mode from `com.system76.CosmicTheme.Mode/v1/is_dark`.
@@ -476,6 +488,28 @@ pub fn live_cosmic_theme() -> Arc<ThemeDef> {
         return built;
     }
     Arc::new(super::builtins::suite_default().clone())
+}
+
+/// Resolves live COSMIC tokens for `dark` (or the active COSMIC desktop mode if `None`)
+/// using the canonical suite `AppSizes::default()` and COSMIC's live interface density.
+///
+/// Legacy app adapters (`PhotoCraft`, `WordCraft`) can read these tokens so raw-egui
+/// or legacy-painted surfaces match `craft-ui-contract` exactly.
+pub fn live_cosmic_tokens(dark: Option<bool>) -> super::tokens::Tokens {
+    let mode = match dark.or_else(read_cosmic_is_dark) {
+        Some(true) | None => Mode::Dark,
+        Some(false) => Mode::Light,
+    };
+    let density = read_cosmic_density().unwrap_or_default();
+    let appearance = crate::Appearance {
+        mode,
+        contrast: crate::Contrast::Standard,
+        size: density,
+        text_size: crate::TextSize::default(),
+        reduced_motion: false,
+    };
+    let theme = live_cosmic_theme();
+    super::resolve::resolve(&theme, appearance, None).tokens
 }
 
 #[cfg(test)]

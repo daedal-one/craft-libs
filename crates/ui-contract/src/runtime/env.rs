@@ -895,7 +895,13 @@ impl Env {
         crate::runtime::inputs::observe(ctx, crate::runtime::inputs::Input::Shell, ((*shell).clone(), safe));
         crate::runtime::inputs::observe(ctx, crate::runtime::inputs::Input::Keyboard, (*keyboard).clone());
         let words = host_words(ctx, host.as_ref());
-        let key = EnvKey::new(tokens.key(), root.direction, scale, os, active, root.values.style_hash())
+        let root_values = if craft_theme::cosmic_config::is_cosmic_unified() {
+            crate::runtime::egui::style::sync_cosmic_egui_visuals(ctx, &tokens, resolved.mode);
+            root.values.strip_style_overrides()
+        } else {
+            root.values.clone()
+        };
+        let key = EnvKey::new(tokens.key(), root.direction, scale, os, active, root_values.style_hash())
             .with_line(line_ratio)
             .with_words(words.generation());
         Env {
@@ -922,7 +928,7 @@ impl Env {
                     tooltips: root.tooltips,
                     canvas_pattern: root.canvas_pattern,
                     host,
-                    values: root.values.clone(),
+                    values: root_values,
                     owner: crate::runtime::pass_state::context_owner(ctx),
                     units: UnitsOnce::default(),
                 }),
