@@ -102,9 +102,15 @@ fn resolved(inputs: &TokenInputs) -> Arc<UiTokens> {
 }
 
 fn resolve_inputs(inputs: &TokenInputs) -> Arc<UiTokens> {
+    let unified_cosmic = craft_theme::cosmic_config::is_cosmic_unified();
     let effective_density = craft_theme::cosmic_config::read_cosmic_density().unwrap_or(inputs.density);
     let appearance =
         Appearance { mode: inputs.mode, contrast: inputs.contrast, size: effective_density, text_size: inputs.text_size, reduced_motion: false };
+    if unified_cosmic {
+        let live = craft_theme::cosmic_config::live_cosmic_theme();
+        let default_sizes = AppSizes::default();
+        return Arc::new(UiTokens::of_theme(&live, appearance, None, &default_sizes));
+    }
     if let Some(def) = &inputs.theme_def {
         if def.id.as_str() == "craft.cosmic" && craft_theme::cosmic_config::is_cosmic_available() {
             let live = craft_theme::cosmic_config::live_cosmic_theme();

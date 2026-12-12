@@ -156,10 +156,16 @@ impl RootEnv {
 
     /// What the choices resolve to when the OS reports `system`.
     pub fn resolved_for(&self, system: SystemAppearance) -> ResolvedRoot {
-        let mode = match self.mode {
-            ModeChoice::Light => Mode::Light,
-            ModeChoice::Dark => Mode::Dark,
-            ModeChoice::System => system.mode.unwrap_or(Mode::Light),
+        let mode = if craft_theme::cosmic_config::is_cosmic_unified()
+            && let Some(is_dark) = craft_theme::cosmic_config::read_cosmic_is_dark()
+        {
+            if is_dark { Mode::Dark } else { Mode::Light }
+        } else {
+            match self.mode {
+                ModeChoice::Light => Mode::Light,
+                ModeChoice::Dark => Mode::Dark,
+                ModeChoice::System => system.mode.unwrap_or(Mode::Light),
+            }
         };
         let contrast = match self.contrast {
             ContrastChoice::Standard => Contrast::Standard,

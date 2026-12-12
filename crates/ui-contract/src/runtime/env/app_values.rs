@@ -117,6 +117,22 @@ impl AppValues {
         self.entries.map.is_empty()
     }
 
+    /// Returns a copy with all style-affecting (`AFFECTS_STYLE`) overrides removed while
+    /// preserving all functional/behavior `EnvValue` entries.
+    pub(crate) fn strip_style_overrides(&self) -> Self {
+        if self.entries.style.is_empty() {
+            return self.clone();
+        }
+        let mut entries = (*self.entries).clone();
+        for ty in entries.style.keys() {
+            entries.map.remove(ty);
+            entries.keyers.remove(ty);
+        }
+        entries.style.clear();
+        entries.style_hash = 0;
+        Self { entries: Arc::new(entries) }
+    }
+
     /// Takes every value `other` sets over this set's.
     pub(crate) fn extend(&mut self, other: &AppValues) {
         let entries = Arc::make_mut(&mut self.entries);
